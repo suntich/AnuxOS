@@ -1,59 +1,59 @@
-name: Build and Release AnuxOS APK
+name: build-and-release
 
 on:
   push:
-    branches:
-      - main
-      - master
-    tags:
-      - 'v*'
+    branches: [main]
+    tags: ['v*']
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-and-release:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
+          distribution: temurin
           java-version: '17'
-          cache: 'gradle'
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
+      - uses: gradle/actions/setup-gradle@v4
 
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug
-
-      - name: Build Release APK (Unsigned/DebugConfig)
-        run: ./gradlew assembleRelease --stacktrace || ./gradlew assembleDebug
-
-      - name: Find Built APKs
-        id: find_apk
+      - name: Build debug APK
         run: |
-          echo "apk_path=$(find app/build/outputs/apk -name "*.apk" | head -n 1)" >> $GITHUB_OUTPUT
+          chmod +x ./gradlew
+          ./gradlew assembleDebug
 
-      - name: Release to GitHub
+      - name: Prepare release info
+        id: info
+        run: |
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG="${{ github.ref_name }}"
+            PRE=false
+          else
+            TAG="build-${{ github.run_number }}"
+            PRE=true
+          fi
+          cp app/build/outputs/apk/debug/app-debug.apk "AnuxOS-${TAG}.apk"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "pre=$PRE" >> "$GITHUB_OUTPUT"
+          echo "apk=AnuxOS-${TAG}.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.info.outputs.apk }}
+          path: ${{ steps.info.outputs.apk }}
+
+      - name: Create release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.01beta
-          name: "AnuxOS v0.01beta (Root Linux Container Manager)"
-          body: |
-            ## AnuxOS v0.01beta Release
-            
-            - 🚀 **第一阶段核心功能**：KernelSU Root 检测与 chroot 容器管理。
-            - 📦 **Rootfs 安装**：支持 Ubuntu 24.04/22.04 LTS arm64 自动下载、解压与清理。
-            - 🔗 **系统级挂载**：`proc`、`sysfs`、`--rbind /dev`、`tmpfs`、`sdcard` 绑定及 `aid_inet` 组初始化。
-            - 🛡️ **后台保活**：常驻前台服务，支持通知栏一键停止。
-            - 💻 **chroot 控制台**：实时流式执行 Linux 命令。
-          files: |
-            ${{ steps.find_apk.outputs.apk_path }}
-          draft: false
-          prerelease: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          tag_name: ${{ steps.info.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: AnuxOS ${{ steps.info.outputs.tag }}
+          prerelease: ${{ steps.info.outputs.pre == 'true' }}
+          generate_release_notes: true
+          files: ${{ steps.info.outputs.apk }}
