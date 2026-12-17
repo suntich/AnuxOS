@@ -1,0 +1,6 @@
+{
+  "name": "AnuxOS",
+  "description": "Android Root Linux 容器管理器（第一阶段），基于 KernelSU 与 chroot 管理 Ubuntu arm64 容器。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
